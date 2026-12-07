@@ -13,12 +13,18 @@ dentro do servidor) e mandou fazer em linha paralela, só local. O servidor do l
 
 ## Decisões
 
-1. **Endpoint novo, fora do login da UI:** `POST /api/uscdiag/v1/resumo`, autenticado pela chave da fonte (Bearer).
-   Ele não aceita nada além do resumo: não lê, não lista, não executa. Corpo até 64 KB.
-2. **Primeiro contato vincula pelo IP, depois vale a chave** (§16.3): fonte nova fica pendente; é ligada à verificação
-   `uscdiag` do equipamento cujo `host` é o IP de origem. Guarda-se o **hash** da chave (a chave fica só no servidor).
-3. **Duas tabelas novas** (migration Alembic): `uscdiag_fontes` (fonte, hash da chave, ip, hostname, versão,
-   verificação, vistoEm) e `uscdiag_resumos` (id = cursor do lote, fonte, minuto, corpo `m`, entregue). Eventos vão
+1. **Duas rotas novas, fora do login da UI:** `POST /api/uscdiag/v1/enrolar` (troca o código curto pela chave da
+   fonte) e `POST /api/uscdiag/v1/resumo` (autenticada pela chave da fonte, Bearer). Elas não leem, não listam e não
+   executam nada. Corpo até 64 KB.
+2. **Enrolamento por URL com código curto** (dono, 07/12: *"é uma conexão LAN, faça uma chave (curta) de enrol entre
+   o uscdiag para o middleware; na .conf do uscdiag, um campo para pôr uma URL completa copiada de dentro do
+   middleware, que já possua IP, porta e chave"*). Na tela do equipamento `servidor` com verificação `uscdiag`, o
+   botão **"Gerar URL do uscdiag"** mostra `http://<ip>:<porta>/uscdiag/K7QM-4PXA`: código Crockford de 8 caracteres,
+   um uso, 7 dias, ligado à verificação; gerar outro invalida o anterior. O IP é o da interface do middleware na rede
+   do servidor (a pessoa escolhe quando houver mais de uma); a porta é a do serviço. Guarda-se o **hash** do código e
+   o da chave da fonte. Enrolar de novo a mesma verificação substitui a fonte. Até 5 tentativas por minuto por IP.
+3. **Três tabelas novas** (migration Alembic): `uscdiag_codigos` (hash do código, verificação, venceEm, usadoEm),
+   `uscdiag_fontes` (fonte, hash da chave, hostname, versão, verificação, enroladoEm, vistoEm) e `uscdiag_resumos` (id = cursor do lote, fonte, minuto, corpo `m`, entregue). Eventos vão
    para a tabela de eventos de equipamento que já existe. Poda: 48 h do que já foi entregue, junto com a poda das
    00:30 (cuidado do `middleware_poda_e_migration`: índice na FK).
 4. **O estado da verificação `uscdiag` é calculado aqui** (§16.4), pelo job de equipamentos que já roda: gatilho
@@ -31,7 +37,7 @@ dentro do servidor) e mandou fazer em linha paralela, só local. O servidor do l
 
 ## Consequências
 
-- O técnico configura só `MIDDLEWARE_URL` no `/etc/uscdiag.conf`; a chave nasce sozinha na instalação do uscdiag.
+- O técnico copia a URL da tela do middleware para o `MIDDLEWARE_URL` do `/etc/uscdiag.conf` e reinicia o serviço.
 - Um servidor manda ~1.440 resumos por dia (~1 KB cada).
 - A porta 8080 passa a receber de servidores da LAN uma rota sem sessão: limitar por tamanho, por taxa (1 por fonte a
   cada 10 s, salvo evento) e por forma; recusar corpo fora do contrato com `400` sem guardar.

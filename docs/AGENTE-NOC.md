@@ -976,8 +976,8 @@ verificação `uscdiag`** · 🟡 **proposta (07/12)**, linha paralela, ADR 0012
 
 | O quê | Como |
 |---|---|
-| Receber | `POST /api/uscdiag/v1/resumo`, Bearer = chave da fonte; `202`/`400`/`401`/`409`/`413` (§16.2) |
-| Vincular | primeiro contato pelo IP = `host` do equipamento com verificação `uscdiag`; depois pela chave (§16.3) |
+| Enrolar | botão "Gerar URL do uscdiag" no equipamento → `http://<ip>:<porta>/uscdiag/<código 8>`; `POST /api/uscdiag/v1/enrolar` troca o código (um uso, 7 dias) pela chave da fonte (§16.3) |
+| Receber | `POST /api/uscdiag/v1/resumo`, Bearer = chave da fonte; `202`/`400`/`401`/`413` (§16.2) |
 | Estado | gatilho aberto ou 5 min calado = `falha` → equipamento `degradado`; nunca `fora` (§16.4) |
 | Lote | `amostrasDeSaude` por cursor; eventos `uscdiag.*` em `eventosDeEquipamento`; `fontesUscdiag[]` quando muda (§16.5) |
 | Manifesto | módulo `{ nome: "uscall.saude", versao: 1, homologado: false }` |
