@@ -82,6 +82,15 @@ CATALOGO: tuple[Modulo, ...] = (
         "CFTV UniFi Protect",
         "Câmeras, gravação e discos do console UniFi Protect (usuário só de leitura).",
     ),
+    # O uscdiag (vigia só leitura dentro do servidor USCall) manda a saúde para cá
+    # (CONTRATO §16, ADR 0012). ``False`` até a prova no lab.
+    Modulo(
+        "uscall.saude",
+        1,
+        False,
+        "Saúde do USCall (uscdiag)",
+        "Recebe do uscdiag a CPU, filas, AMI, php-fpm e PJSIP do servidor USCall, a cada minuto.",
+    ),
 )
 POR_NOME: dict[str, Modulo] = {m.nome: m for m in CATALOGO}
 PADRAO_ACEITOS: frozenset[str] = frozenset({"telefonia", "disponibilidade"})
@@ -99,6 +108,8 @@ def modulo_da_verificacao(tipo: str, parametros: dict[str, Any]) -> str:
     """O módulo de que a verificação depende."""
     if tipo == "cftv":
         return f"cftv.{parametros.get('adaptador')}"
+    if tipo == "uscdiag":
+        return "uscall.saude"
     return "disponibilidade"
 
 

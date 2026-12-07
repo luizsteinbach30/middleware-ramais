@@ -24,7 +24,18 @@ const EVENTOS = {
   'cftv.disco_normalizou': ['green', 'disco normalizou'],
   'cftv.hora_errada': ['yellow', 'hora errada'],
   'cftv.hora_certa': ['green', 'hora certa'],
+  'uscdiag.gatilho.abriu': ['red', 'gatilho abriu'],
+  'uscdiag.gatilho.fechou': ['green', 'gatilho fechou'],
+  'uscdiag.captura.feita': ['blue', 'captura feita'],
+  'uscdiag.captura.pulada': ['gray', 'captura pulada'],
+  'uscdiag.vigia.iniciou': ['blue', 'vigia iniciou'],
 };
+
+// O valor de cada tipo: latência nas sondas, CPU máxima do minuto no uscdiag.
+function valor(tipo, v) {
+  if (v === null || v === undefined) return '—';
+  return tipo === 'uscdiag' ? `CPU ${v}%` : `${v} ms`;
+}
 
 function intervalo(s) {
   if (!s) return '—';
@@ -75,8 +86,8 @@ function render(e) {
       <td class="px-4 py-2.5 text-gray-200 whitespace-nowrap">${esc(TIPOS_DE_VERIFICACAO[v.tipo] || v.tipo)}<div class="font-mono text-[11px] text-gray-500">${esc(v.tipo)}</div></td>
       <td class="px-4 py-2.5 text-xs text-gray-400">${esc(parametros(v.tipo, v.parametros))}</td>
       <td class="px-4 py-2.5">${estado}</td>
-      <td class="px-4 py-2.5 text-right text-xs text-gray-300 tabular-nums whitespace-nowrap">${v.ultimoValor === null || v.ultimoValor === undefined ? '—' : `${v.ultimoValor} ms`}</td>
-      <td class="px-4 py-2.5 text-xs ${v.ultimoErro ? 'text-red-300' : 'text-gray-500'}">${esc(v.ultimoErro || '—')}${v.falhasSeguidas && !v.pausada ? `<div class="text-[11px] text-gray-500 mt-0.5">${v.falhasSeguidas} falha(s) seguida(s)</div>` : ''}</td>
+      <td class="px-4 py-2.5 text-right text-xs text-gray-300 tabular-nums whitespace-nowrap">${valor(v.tipo, v.ultimoValor)}</td>
+      <td class="px-4 py-2.5 text-xs ${v.ultimoErro ? 'text-red-300' : 'text-gray-500'}">${esc(v.ultimoErro || '—')}${v.falhasSeguidas && !v.pausada && v.tipo !== 'uscdiag' ? `<div class="text-[11px] text-gray-500 mt-0.5">${v.falhasSeguidas} falha(s) seguida(s)</div>` : ''}</td>
       <td class="px-4 py-2.5 text-xs text-gray-400 whitespace-nowrap">${intervalo(v.intervaloS)}</td>
       <td class="px-4 py-2.5 text-xs text-gray-400 whitespace-nowrap">${quando(v.ultimaEm, 'nunca')}</td>
     </tr>`;
@@ -102,11 +113,15 @@ function render(e) {
       ${c.definida ? badge('green', 'senha definida') : badge('gray', 'sem senha')}
     </li>`).join('') : '<li class="px-5 py-4 text-xs text-gray-500">Nenhuma credencial guardada para este equipamento.</li>';
 
+  const temUscdiag = e.tipo === 'servidor' && e.verificacoes.some((v) => v.tipo === 'uscdiag');
+  $('eq-uscdiag-card').classList.toggle('hidden', !temUscdiag);
+  if (temUscdiag) carregarUscdiag();
+
   $('eq-eventos').innerHTML = e.eventos.length ? e.eventos.map((ev) => {
     const [tom, rot] = EVENTOS[ev.tipo] || ['gray', ev.tipo];
     return `<li class="px-5 py-2.5 text-sm">
       <div class="flex items-center justify-between gap-3">${badge(tom, rot)}<span class="text-xs text-gray-500 whitespace-nowrap">${quando(ev.em)}</span></div>
-      <div class="text-xs text-gray-400 mt-1">${esc(ev.de)} → ${esc(ev.para)}${ev.detalhe ? ` · ${esc(ev.detalhe)}` : ''}</div>
+      <div class="text-xs text-gray-400 mt-1">${[ev.de || ev.para ? `${esc(ev.de)} → ${esc(ev.para)}` : '', ev.detalhe ? esc(ev.detalhe) : ''].filter(Boolean).join(' · ') || '—'}</div>
     </li>`;
   }).join('') : '<li class="px-5 py-4 text-xs text-gray-500">Nenhum evento ainda.</li>';
   injectIcons();
@@ -120,7 +135,7 @@ function renderAgora(r) {
     return `<li class="py-2 flex items-start justify-between gap-4 text-sm">
       <span class="min-w-0"><span class="text-gray-200">${esc(TIPOS_DE_VERIFICACAO[v.tipo] || v.tipo)}</span>
         ${v.erro ? `<div class="text-xs ${pausada ? 'text-gray-500' : 'text-red-300'} mt-0.5">${esc(v.erro)}</div>` : ''}</span>
-      <span class="flex items-center gap-3 shrink-0">${v.valor === null || v.valor === undefined ? '' : `<span class="text-xs text-gray-400 tabular-nums">${v.valor} ms</span>`}${estado}</span>
+      <span class="flex items-center gap-3 shrink-0">${v.valor === null || v.valor === undefined ? '' : `<span class="text-xs text-gray-400 tabular-nums">${valor(v.tipo, v.valor)}</span>`}${estado}</span>
     </li>`;
   }).join('');
   const leitura = vs.find((v) => v.cftv);
@@ -130,6 +145,97 @@ function renderAgora(r) {
   $('eq-agora').classList.remove('hidden');
   injectIcons();
 }
+
+// --- uscdiag: a URL de enrolamento e o estado da ligação (AGENTE-NOC item 29) ---------
+// A URL aparece inteira, em claro (regra do middleware). Só o hash do código fica
+// guardado: recarregar a página não a mostra de novo — gere outra se precisar.
+let urlGerada = null;
+
+function haQuanto(valor) {
+  if (!valor) return 'nunca';
+  const s = Math.max(0, Math.round((Date.now() - new Date(valor).getTime()) / 1000));
+  if (s < 60) return `há ${s} s`;
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  if (s < 86400) return `há ${Math.round(s / 3600)} h`;
+  return `há ${Math.round(s / 86400)} d`;
+}
+
+function renderUscdiag(u) {
+  const f = u.fonte;
+  $('eq-uscdiag-ligacao').innerHTML = f
+    ? badge('green', `ligado em ${f.hostname} · ${f.versao}`)
+    : badge('gray', 'aguardando enrolamento');
+  const linhas = [];
+  if (f) {
+    linhas.push(`Visto ${esc(haQuanto(f.vistoEm))} · último resumo ${esc(haQuanto(f.ultimoResumoEm))} · enrolado ${quando(f.enroladoEm)} · fonte <span class="font-mono">${esc(f.fonte)}</span>`);
+    if (f.gatilhosAbertos && f.gatilhosAbertos.length) linhas.push(`<span class="text-red-300">Gatilho aberto: ${esc(f.gatilhosAbertos.join(', '))}</span>`);
+  } else {
+    linhas.push('Nenhum uscdiag ligado a esta verificação ainda. Gere a URL, cole no servidor e reinicie o serviço.');
+  }
+  if (u.codigoPendente) linhas.push(`Há uma URL gerada e ainda não usada, válida até ${quando(u.codigoPendente.venceEm)}. Gerar outra invalida essa.`);
+  if (!u.moduloAceito) linhas.push('<span class="text-yellow-300">O módulo "Saúde do USCall (uscdiag)" está desligado neste agente (Sistema → Módulos): o que chegar é aceito e descartado.</span>');
+  $('eq-uscdiag-situacao').innerHTML = linhas.map((l) => `<div>${l}</div>`).join('');
+
+  $('eq-uscdiag-gerar').classList.toggle('hidden', !u.podeGerar);
+  const sel = $('eq-uscdiag-ip');
+  if (!sel.dataset.pronto) {
+    sel.innerHTML = (u.interfaces || []).map((ip) => `<option value="${esc(ip)}"${ip === u.ipPadrao ? ' selected' : ''}>${esc(ip)}:${u.porta}</option>`).join('');
+    sel.dataset.pronto = '1';
+    sel.dataset.porta = u.porta;
+  }
+  // Mais de uma interface IPv4: a pessoa escolhe a da rede do servidor.
+  $('eq-uscdiag-ip-rotulo').classList.toggle('hidden', (u.interfaces || []).length <= 1);
+  $('eq-uscdiag-botao').disabled = !(u.interfaces || []).length;
+  if (!(u.interfaces || []).length) $('eq-uscdiag-situacao').insertAdjacentHTML('beforeend', '<div class="text-red-300">Nenhuma interface IPv4 encontrada nesta máquina.</div>');
+  $('eq-uscdiag-url-caixa').classList.toggle('hidden', !urlGerada);
+  injectIcons();
+}
+
+async function carregarUscdiag() {
+  try {
+    renderUscdiag(await api(`/api/equipamentos/${encodeURIComponent(id)}/uscdiag`));
+  } catch (err) {
+    $('eq-uscdiag-situacao').textContent = `Não deu para ler o uscdiag: ${err.message}`;
+  }
+}
+
+function copiar(texto) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(texto);
+  // Sem HTTPS (o caso comum na LAN), o clipboard do navegador não existe: seleciona e copia.
+  const campo = $('eq-uscdiag-url');
+  campo.focus();
+  campo.select();
+  campo.setSelectionRange(0, texto.length);
+  return document.execCommand('copy') ? Promise.resolve() : Promise.reject(new Error('selecione e copie com Ctrl+C'));
+}
+
+$('eq-uscdiag-botao').addEventListener('click', async () => {
+  const btn = $('eq-uscdiag-botao');
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/equipamentos/${encodeURIComponent(id)}/uscdiag/url`, { method: 'POST', body: { ip: $('eq-uscdiag-ip').value } });
+    if (!r || !r.url) throw new Error('o middleware não devolveu a URL');
+    urlGerada = r.url;
+    $('eq-uscdiag-url').value = r.url;
+    $('eq-uscdiag-instrucao').innerHTML = `No servidor USCall: em <span class="font-mono">/etc/uscdiag.conf</span>, <span class="font-mono">MIDDLEWARE_URL="${esc(r.url)}"</span> e <span class="font-mono">systemctl restart uscdiag</span>. Vale uma vez, até ${quando(r.venceEm)}.`;
+    $('eq-uscdiag-url-caixa').classList.remove('hidden');
+    toast.success('URL gerada. A anterior, se havia, deixou de valer.');
+    carregarUscdiag();
+  } catch (err) {
+    toast.error(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('eq-uscdiag-copiar').addEventListener('click', async () => {
+  try {
+    await copiar($('eq-uscdiag-url').value);
+    toast.success('URL copiada.');
+  } catch (err) {
+    toast.error(`Não copiou: ${err.message}`);
+  }
+});
 
 async function carregar() {
   try {

@@ -23,9 +23,11 @@ from middleware_monitor.core.models import (
     SystemLog,
 )
 from middleware_monitor.domain.config.repository import load_config
+from middleware_monitor.domain.equipamentos import uscdiag
 from middleware_monitor.domain.mqtt import realtime as mqtt_realtime
 from middleware_monitor.domain.mqtt import repository as mqtt_repo
 from middleware_monitor.domain.mqtt import storage as mqtt_storage
+from middleware_monitor.domain.noc import estado as estado_noc
 
 log = get_logger("retention")
 
@@ -140,6 +142,13 @@ async def run_retention() -> None:
         n = _delete_count(
             db, delete(EventoDeEquipamento).where(EventoDeEquipamento.em < _now() - timedelta(days=365))
         )
+        # Saúde do USCall (item 29): 48 h do que o NOC já recebeu; o que não foi
+        # entregue segue a regra do ping (NOC fora do ar não perde nada).
+        saude = uscdiag.podar(
+            db,
+            estado_noc.carregar_cursores(db).get("amostrasSaude"),
+            retencao_sem_noc=timedelta(days=cfg.device_ping_retention_days),
+        )
         db.commit()
 
     # A poda muda de uma vez os dois números que a tela de config mostra.
@@ -158,6 +167,9 @@ async def run_retention() -> None:
         extension_daily_stats=k,
         equipamento_amostras=m,
         equipamento_eventos=n,
+        uscdiag_resumos=saude["resumos"],
+        uscdiag_eventos=saude["eventos"],
+        uscdiag_codigos=saude["codigos"],
     )
 
     # Depois de apagar, e não antes: o espaço a recuperar é justamente o que a

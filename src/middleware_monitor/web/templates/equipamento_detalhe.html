@@ -70,6 +70,37 @@
       </div>
     </div>
 
+    <!-- Saúde do USCall: o uscdiag do servidor manda para cá (AGENTE-NOC item 29) -->
+    <div id="eq-uscdiag-card" class="hidden bg-gray-800 ring-1 ring-gray-700 rounded-xl overflow-hidden">
+      <div class="px-5 py-3 border-b border-gray-700/60 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h3 class="text-sm font-semibold text-gray-100">uscdiag — saúde do servidor USCall</h3>
+          <p class="text-xs text-gray-500 mt-0.5">O vigia do servidor manda o resumo de cada minuto para este middleware, que leva ao NOC. Nada é escrito no servidor.</p>
+        </div>
+        <span id="eq-uscdiag-ligacao"></span>
+      </div>
+      <div class="p-5 space-y-4 text-sm">
+        <div id="eq-uscdiag-situacao" class="text-xs text-gray-400"></div>
+        <div id="eq-uscdiag-gerar" class="hidden space-y-3">
+          <div class="flex items-end gap-3 flex-wrap">
+            <label id="eq-uscdiag-ip-rotulo" class="hidden flex flex-col gap-1">
+              <span class="text-[11px] uppercase tracking-wider text-gray-500 font-semibold">Interface deste middleware na rede do servidor</span>
+              <select id="eq-uscdiag-ip" class="bg-gray-900 ring-1 ring-inset ring-gray-700 rounded-lg px-3 py-1.5 text-sm text-gray-100 font-mono"></select>
+            </label>
+            <button id="eq-uscdiag-botao" class="inline-flex items-center gap-2 rounded-lg font-medium bg-blue-500 hover:bg-blue-400 text-white px-2.5 py-1.5 text-xs disabled:opacity-50"
+                    title="Gera um código de um uso, válido por 7 dias. O código anterior deixa de valer."><span data-icon="share"></span><span>Gerar URL do uscdiag</span></button>
+          </div>
+          <div id="eq-uscdiag-url-caixa" class="hidden space-y-2">
+            <div class="flex items-stretch gap-2">
+              <input id="eq-uscdiag-url" readonly class="flex-1 min-w-0 bg-gray-900 ring-1 ring-inset ring-gray-700 rounded-lg px-3 py-1.5 text-sm text-gray-100 font-mono"/>
+              <button id="eq-uscdiag-copiar" class="inline-flex items-center gap-2 rounded-lg font-medium bg-gray-700 hover:bg-gray-600 text-gray-100 px-2.5 py-1.5 text-xs"><span data-icon="copy"></span><span>Copiar</span></button>
+            </div>
+            <p id="eq-uscdiag-instrucao" class="text-xs text-gray-400"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Leitura do gravador -->
     <div id="eq-cftv-card" class="hidden bg-gray-800 ring-1 ring-gray-700 rounded-xl overflow-hidden">
       <div class="px-5 py-3 border-b border-gray-700/60 flex items-baseline justify-between gap-3 flex-wrap">

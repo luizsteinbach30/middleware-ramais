@@ -48,6 +48,14 @@ async def executar(  # noqa: PLR0911 - uma saída por tipo e por falha
     respeitar_espera: bool = True,
 ) -> ResultadoDaSonda:
     try:
+        if tipo == "uscdiag":
+            # Não é sonda: é o que o uscdiag mandou (CONTRATO §16.4). Leitura avulsa.
+            from middleware_monitor.core.db import session_factory
+            from middleware_monitor.domain.equipamentos import uscdiag
+
+            with session_factory() as db:
+                saude = uscdiag.avaliar(db, verificacao)
+                return saude or ResultadoDaSonda(ok=False, erro=uscdiag.sem_decisao(db, verificacao))
         if tipo == "cftv":
             inicio = time.perf_counter()
             lido = await cftv.ler(

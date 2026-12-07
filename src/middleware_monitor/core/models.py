@@ -742,6 +742,97 @@ class LeituraDeCftv(Base):
     lido_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+# --- Saúde do USCall pelo uscdiag (AGENTE-NOC item 29, ADR 0012, CONTRATO §16) -------------
+
+
+class UscdiagCodigo(Base):
+    """Código curto de enrolamento (Crockford, 8 caracteres): um uso, 7 dias.
+
+    Só o **hash** do código fica guardado; a URL com o código aparece uma vez na
+    tela de quem gerou. Gerar outro para a mesma verificação apaga o anterior.
+    """
+
+    __tablename__ = "uscdiag_codigos"
+    __table_args__ = (Index("ux_uscdiag_codigos_codigo_hash", "codigo_hash", unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    codigo_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # FK com índice: a poda e o CASCADE da verificação apagam por aqui (ver 0018).
+    verificacao_id: Mapped[str] = mapped_column(
+        ForeignKey("equipamento_verificacoes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    vence_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # A fonte que usou o código e o hash da chave dela: repetir o mesmo enrolamento
+    # (a resposta 201 se perdeu) devolve 201 de novo, em vez de 404 para sempre.
+    usado_por: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    usado_chave_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class UscdiagFonte(Base):
+    """Um uscdiag enrolado: a fonte (``ud_<16 hex>``) e o **hash** da chave dela.
+
+    Uma fonte por verificação: enrolar de novo a mesma verificação substitui a
+    fonte, e a antiga passa a receber 401.
+    """
+
+    __tablename__ = "uscdiag_fontes"
+    # O índice único da verificação serve também à FK (poda e CASCADE).
+    __table_args__ = (
+        Index("ux_uscdiag_fontes_chave_hash", "chave_hash", unique=True),
+        Index("ux_uscdiag_fontes_verificacao_id", "verificacao_id", unique=True),
+    )
+
+    fonte: Mapped[str] = mapped_column(String(24), primary_key=True)
+    chave_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    hostname: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    versao: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    verificacao_id: Mapped[str] = mapped_column(
+        ForeignKey("equipamento_verificacoes.id", ondelete="CASCADE"), nullable=False
+    )
+    enrolado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    # Qualquer POST aceito (resumo do minuto ou só evento).
+    visto_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Só o resumo do minuto (amostras >= 1): é por ele que "calado" é medido.
+    ultimo_resumo_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # JSON ``{gatilho: {aberto, id, detalhe}}`` — o último evento de cada gatilho.
+    gatilhos: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+
+
+class UscdiagResumo(Base):
+    """O resumo de um minuto (``m`` como veio). O ``id`` é o cursor de ``amostrasDeSaude``.
+
+    Sem FK, como ``equipamento_amostras``: resumo de verificação removida, ainda
+    não entregue, continua indo — o NOC decide.
+    """
+
+    __tablename__ = "uscdiag_resumos"
+    __table_args__ = (Index("ux_uscdiag_resumos_fonte_minuto", "fonte", "minuto", unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fonte: Mapped[str] = mapped_column(String(24), nullable=False)
+    verificacao_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    minuto: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    amostras: Mapped[int] = mapped_column(Integer, nullable=False)
+    m: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    recebido_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+
+
+class UscdiagEvento(Base):
+    """Idempotência dos eventos do uscdiag: ``(fonte, id)`` visto uma vez só. O
+    evento em si vai para ``equipamento_eventos`` (``evento_id``)."""
+
+    __tablename__ = "uscdiag_eventos"
+
+    fonte: Mapped[str] = mapped_column(String(24), primary_key=True)
+    id_origem: Mapped[int] = mapped_column(Integer, primary_key=True)
+    evento_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    recebido_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    # O evento como veio (JSON), repassado no lote ao lado do evento de equipamento.
+    bruto: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+
+
 __all__: list[str] = [
     "AmostraDeVerificacao",
     "AppConfig",
@@ -769,6 +860,10 @@ __all__: list[str] = [
     "Session",
     "SystemLog",
     "UpdateHistory",
+    "UscdiagCodigo",
+    "UscdiagEvento",
+    "UscdiagFonte",
+    "UscdiagResumo",
     "User",
     "VerificacaoDeEquipamento",
 ]

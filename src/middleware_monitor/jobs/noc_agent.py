@@ -28,6 +28,7 @@ from middleware_monitor.core.db import session_factory
 from middleware_monitor.core.logging import get_logger
 from middleware_monitor.core.scheduler import add_interval_job, get_scheduler, remove_job, reschedule
 from middleware_monitor.domain.equipamentos import lista as equipamentos
+from middleware_monitor.domain.equipamentos import uscdiag
 from middleware_monitor.domain.mqtt.service import get_ingestor
 from middleware_monitor.domain.noc import certificado, cliente, estado, executor, manifesto, telemetria
 
@@ -261,6 +262,9 @@ async def run_noc_telemetria() -> int:
                     estado.KEY_EQUIPAMENTOS_SHA: equipamentos.sha256_do_retrato(lote["equipamentos"]),
                     estado.KEY_EQUIPAMENTOS_EM: entregue,
                 }
+            if "fontesUscdiag" in lote:
+                retratos[estado.KEY_FONTES_USCDIAG_SHA] = uscdiag.sha256_das_fontes(lote["fontesUscdiag"])
+                retratos[estado.KEY_FONTES_USCDIAG_EM] = entregue
             estado.gravar(
                 db,
                 {

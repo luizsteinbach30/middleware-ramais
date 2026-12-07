@@ -33,7 +33,8 @@ from tests.api.test_noc_tarefas import _limpo, _processar, _tarefa  # noqa: F401
 
 DEFINIR_MODULOS = "definir_modulos"
 ESCRITA = "ESCRITA_REVERSIVEL"
-TODOS = ["telefonia", "disponibilidade", "cftv.intelbras", "cftv.hikvision", "cftv.unifi"]
+# ``uscall.saude`` (item 29): o uscdiag; desligado por padrão, como os de CFTV.
+TODOS = ["telefonia", "disponibilidade", "cftv.intelbras", "cftv.hikvision", "cftv.unifi", "uscall.saude"]
 
 
 @pytest.fixture
@@ -96,6 +97,7 @@ def test_padrao_telefonia_e_disponibilidade_aceitos_e_o_resto_nao(db) -> None:
         "cftv.intelbras": False,
         "cftv.hikvision": False,
         "cftv.unifi": False,
+        "uscall.saude": False,
     }
     assert all(m["aceitoEm"] is None and m["aceitoPor"] is None for m in lista_de)
     homologados = {m["nome"]: m["homologado"] for m in lista_de}

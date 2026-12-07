@@ -51,6 +51,9 @@ from middleware_monitor.api import (
 from middleware_monitor.api import (
     system as api_system,
 )
+from middleware_monitor.api import (
+    uscdiag as api_uscdiag,
+)
 from middleware_monitor.core import resources
 from middleware_monitor.core.db import init_engine
 from middleware_monitor.core.logging import configure_logging, get_logger
@@ -240,6 +243,8 @@ def create_app() -> FastAPI:
         api_backup.router,
         api_noc.router,
         api_equipamentos.router,
+        # Rotas do uscdiag (item 29): sem sessão de UI, autenticadas pela chave da fonte.
+        api_uscdiag.router,
     ):
         app.include_router(r)
 

@@ -15,6 +15,11 @@ verificação tem o próprio intervalo (30 s no mínimo), então o job acorda a 
 - **CFTV** (§13.9): a leitura nova é comparada com a guardada, as diferenças viram
   eventos ``cftv.*`` (com a verificação), e a leitura substitui a anterior. Leitura
   que falhou não apaga a anterior.
+- **uscdiag** (§16.4): não é sondada. O "resultado" sai do que o uscdiag mandou
+  (``domain/equipamentos/uscdiag.avaliar``); sem decisão (sem fonte, ou entre 3 e 5
+  min sem resumo) não grava nada. Muda de estado na primeira falha (gatilho e calado
+  já são decisões do uscdiag e do relógio, não uma sonda que oscila). O recebimento
+  também chama ``avaliar_uscdiag_agora``, para o gatilho virar estado na hora.
 """
 
 from __future__ import annotations
@@ -39,7 +44,7 @@ from middleware_monitor.core.models import (
     VerificacaoDeEquipamento,
 )
 from middleware_monitor.domain.config.repository import load_config
-from middleware_monitor.domain.equipamentos import cftv, estados, modulos, sondas
+from middleware_monitor.domain.equipamentos import cftv, estados, modulos, sondas, uscdiag
 from middleware_monitor.domain.equipamentos.lista import credencial_de, parametros_de
 from middleware_monitor.integrations.cftv import registry as cftv_registry
 from middleware_monitor.integrations.network.base import ResultadoDaSonda
@@ -136,7 +141,11 @@ async def run_monitor_equipamentos() -> int:
         cfg = load_config(db)
     sem = asyncio.Semaphore(max(1, min(cfg.ping_concurrency, 200)))
 
-    async def uma(p: _Pendente) -> tuple[_Pendente, ResultadoDaSonda, datetime]:
+    async def uma(p: _Pendente) -> tuple[_Pendente, ResultadoDaSonda | None, datetime]:
+        if p.tipo == uscdiag.TIPO:
+            em = _agora()
+            with session_factory() as db:
+                return p, uscdiag.avaliar(db, p.verificacao, em), em
         if p.falha_previa is not None:
             return p, ResultadoDaSonda(ok=False, erro=p.falha_previa), _agora()
         # Só a cftv leva verificação e credencial: as outras sondas não usam.
@@ -154,19 +163,20 @@ async def run_monitor_equipamentos() -> int:
     log.info(
         "monitor_equipamentos_ok",
         verificacoes=len(resultados),
-        falhas=sum(1 for _p, r, _em in resultados if not r.ok),
+        falhas=sum(1 for _p, r, _em in resultados if r is not None and not r.ok),
         eventos=eventos,
         duration_ms=int((time.perf_counter() - inicio) * 1000),
     )
     return len(resultados)
 
 
-def aplicar_resultados(resultados: list[tuple[_Pendente, ResultadoDaSonda, datetime]]) -> int:
+def aplicar_resultados(resultados: list[tuple[_Pendente, ResultadoDaSonda | None, datetime]]) -> int:
     """Grava amostras, avança a máquina de estados e registra as transições. Devolve
-    quantos eventos nasceram."""
+    quantos eventos nasceram. Resultado ``None`` (uscdiag sem decisão) é ignorado."""
     por_equipamento: dict[str, list[tuple[_Pendente, ResultadoDaSonda, datetime]]] = {}
-    for item in resultados:
-        por_equipamento.setdefault(item[0].equipamento, []).append(item)
+    for p, r, em in resultados:
+        if r is not None:
+            por_equipamento.setdefault(p.equipamento, []).append((p, r, em))
     eventos = 0
     with session_factory() as db:
         equipamentos = {
@@ -190,9 +200,11 @@ def aplicar_resultados(resultados: list[tuple[_Pendente, ResultadoDaSonda, datet
                     continue  # a lista mudou no meio: o resultado mediu outra coisa
                 if vf.tipo == "cftv" and r.dados is not None:
                     eventos += _leitura_de_cftv(db, eq, vf, r.dados, em)
+                # uscdiag: o valor é a CPU do minuto, que vale também (e mais) na falha.
+                e_uscdiag = vf.tipo == uscdiag.TIPO
                 db.add(
                     AmostraDeVerificacao(
-                        verificacao_id=vf.id, em=em, ok=r.ok, valor=r.valor if r.ok else None
+                        verificacao_id=vf.id, em=em, ok=r.ok, valor=r.valor if r.ok or e_uscdiag else None
                     )
                 )
                 if estados.registrar(
@@ -201,9 +213,12 @@ def aplicar_resultados(resultados: list[tuple[_Pendente, ResultadoDaSonda, datet
                     valor=r.valor,
                     erro=r.erro,
                     em=em,
-                    tentativas_para_cair=eq.tentativas_para_cair,
+                    # uscdiag: gatilho e calado já são decisão; cai na primeira.
+                    tentativas_para_cair=1 if vf.tipo == uscdiag.TIPO else eq.tentativas_para_cair,
                 ):
                     mudaram.append(vf)
+                if e_uscdiag:
+                    vf.ultimo_valor = r.valor
                 ultima = em
             if ultima is None:
                 continue
@@ -229,6 +244,22 @@ def aplicar_resultados(resultados: list[tuple[_Pendente, ResultadoDaSonda, datet
             eq.estado, eq.estado_desde = novo, ultima
         db.commit()
     return eventos
+
+
+def avaliar_uscdiag_agora(verificacao_id: str) -> int:
+    """Avalia a verificação ``uscdiag`` já (o recebimento chama depois do commit) e
+    aplica pela mesma máquina do job. Devolve quantos eventos nasceram."""
+    agora = _agora()
+    with session_factory() as db:
+        vf = db.get(VerificacaoDeEquipamento, verificacao_id)
+        if vf is None or vf.tipo != uscdiag.TIPO or vf.estado == estados.PAUSADA:
+            return 0
+        if uscdiag.MODULO not in modulos.aceitos(db):
+            return 0
+        eq = vf.equipamento
+        pendente = _Pendente(vf.id, eq.id, vf.tipo, eq.host, {}, assinatura(vf, eq))
+        r = uscdiag.avaliar(db, vf.id, agora)
+    return aplicar_resultados([(pendente, r, agora)])
 
 
 def _leitura_de_cftv(

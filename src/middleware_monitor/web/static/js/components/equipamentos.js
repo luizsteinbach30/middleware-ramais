@@ -61,7 +61,7 @@ export const TIPOS = {
 
 export const FRENTES = { cftv: 'CFTV', rede: 'Rede', servidores: 'Servidores', outros: 'Outros' };
 
-export const TIPOS_DE_VERIFICACAO = { icmp: 'Ping', tcp: 'Porta TCP', http: 'Página HTTP', cftv: 'Leitura do gravador' };
+export const TIPOS_DE_VERIFICACAO = { icmp: 'Ping', tcp: 'Porta TCP', http: 'Página HTTP', cftv: 'Leitura do gravador', uscdiag: 'Saúde do USCall (uscdiag)' };
 
 // A API local manda UTC com "Z"; o resultado do "Verificar agora" e a leitura do
 // gravador vêm na forma do lote (UTC sem fuso). As duas viram hora local.
@@ -76,6 +76,7 @@ export function quando(valor, fallback = '—') {
 
 export function parametros(tipo, p = {}) {
   if (tipo === 'icmp') return '—';
+  if (tipo === 'uscdiag') return 'recebe do uscdiag (não sonda)';
   if (tipo === 'tcp') return `porta ${p.porta ?? '—'}`;
   if (tipo === 'http') {
     const cert = p.esquema === 'https' ? (p.verificarCertificado ? ' · confere certificado' : ' · sem conferir certificado') : '';

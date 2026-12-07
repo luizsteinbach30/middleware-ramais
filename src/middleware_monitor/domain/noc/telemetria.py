@@ -12,6 +12,11 @@ Expansão do NOC, Plano 0 (item 20, CONTRATO §13.3): ``equipamentos`` (retrato 
 **só viaja quando muda** — parte ausente é "não mudou", lista vazia é "nenhum"),
 ``amostrasDeVerificacao`` e ``eventosDeEquipamento`` (por cursor).
 
+Saúde do USCall pelo uscdiag (item 29, CONTRATO §16.5): ``amostrasDeSaude`` (por
+cursor, ``m`` como veio do uscdiag) e ``fontesUscdiag`` (retrato que só viaja quando
+muda; o ``vistoEm`` não conta como mudança). O evento de equipamento que veio do
+uscdiag leva, além dos campos de sempre, ``uscdiag`` = o evento como veio.
+
 **Por cursor, não por "o que mudou desde o último envio".** Cada fonte tem um
 cursor (o último id entregue) que só avança quando o NOC responde 202. NOC fora
 do ar não perde nada — o cursor espera — e reenviar não duplica, porque o lote
@@ -47,8 +52,10 @@ from middleware_monitor.core.models import (
     ExtensionStatusEvent,
     MqttConnectionEvent,
     UscallServer,
+    UscdiagResumo,
 )
 from middleware_monitor.domain.equipamentos import lista as equipamentos
+from middleware_monitor.domain.equipamentos import uscdiag
 from middleware_monitor.domain.noc import estado, retrato
 
 # Continua 1: tudo o que a I3 acrescentou é campo novo num JSON que o NOC lê
@@ -121,6 +128,10 @@ def cursores(db: DBSession) -> dict[str, int]:
     if atual.get("eventosEquipamento") is None:
         atual["eventosEquipamento"] = _max_id_antes(
             db, EventoDeEquipamento.id, EventoDeEquipamento.em, agora - JANELA_INICIAL_CONEXOES
+        )
+    if atual.get("amostrasSaude") is None:
+        atual["amostrasSaude"] = _max_id_antes(
+            db, UscdiagResumo.id, UscdiagResumo.recebido_em, agora - JANELA_INICIAL_AMOSTRAS
         )
     return {k: int(v or 0) for k, v in atual.items()}
 
@@ -275,7 +286,8 @@ def montar_lote(
     eventos_eq, novos["eventosEquipamento"], mais_eventos_eq = _eventos_de_equipamento(
         db, cur.get("eventosEquipamento", 0)
     )
-    mais = mais or mais_amostras_eq or mais_eventos_eq
+    saude, novos["amostrasSaude"], mais_saude = uscdiag.amostras_de_saude(db, cur.get("amostrasSaude", 0))
+    mais = mais or mais_amostras_eq or mais_eventos_eq or mais_saude
 
     lote = {
         "versaoDoContrato": VERSAO_DO_CONTRATO,
@@ -295,11 +307,27 @@ def montar_lote(
         # Expansão do NOC, Plano 0 — por cursor.
         "amostrasDeVerificacao": amostras_eq,
         "eventosDeEquipamento": eventos_eq,
+        # Saúde do USCall (item 29) — por cursor.
+        "amostrasDeSaude": saude,
     }
     retrato_eq = equipamentos.retrato(db)
     if equipamentos_devem_ir(db, retrato_eq):
         lote["equipamentos"] = retrato_eq
+    retrato_fontes = uscdiag.fontes(db)
+    if fontes_uscdiag_devem_ir(db, retrato_fontes):
+        lote["fontesUscdiag"] = retrato_fontes
     return lote, novos, mais
+
+
+def fontes_uscdiag_devem_ir(db: DBSession, retrato_fontes: list[dict[str, Any]]) -> bool:
+    """Como ``equipamentos_devem_ir``: quando muda, depois de enrolar, quando o NOC
+    volta, e de segurança a cada ``RETRATO_DE_SEGURANCA`` (leva o ``vistoEm`` novo)."""
+    entregue, em = estado.retrato_de_fontes_uscdiag_entregue(db)
+    if entregue is None or em is None or entregue != uscdiag.sha256_das_fontes(retrato_fontes):
+        return True
+    if estado.carregar(db).telemetria_detalhe:
+        return True
+    return _agora() - em >= RETRATO_DE_SEGURANCA
 
 
 def equipamentos_devem_ir(db: DBSession, retrato_eq: list[dict[str, Any]]) -> bool:
@@ -342,6 +370,7 @@ def _eventos_de_equipamento(db: DBSession, cursor: int) -> tuple[list[dict[str, 
         .order_by(EventoDeEquipamento.id)
         .limit(LIMITE_EVENTOS_DE_EQUIPAMENTO)
     ).all()
+    brutos = uscdiag.brutos_dos_eventos(db, [e.id for e in linhas if e.tipo.startswith(f"{uscdiag.TIPO}.")])
     itens = [
         {
             "id": e.id,
@@ -353,6 +382,8 @@ def _eventos_de_equipamento(db: DBSession, cursor: int) -> tuple[list[dict[str, 
             # A hora crua do agente: é a identidade do evento no NOC (§13.5).
             "em": _hora(e.em),
             "detalhe": e.detalhe,
+            # Só no evento que veio do uscdiag: ele como veio (gatilho, captura, id).
+            **({"uscdiag": brutos[e.id]} if e.id in brutos else {}),
         }
         for e in linhas
     ]

@@ -87,7 +87,8 @@ TIPOS: tuple[str, ...] = (
     "impressora",
     "outro",
 )
-TIPOS_DE_VERIFICACAO: tuple[str, ...] = ("icmp", "tcp", "http", "cftv")
+# ``uscdiag`` (CONTRATO §16): não é sondada — o estado vem do que o uscdiag manda.
+TIPOS_DE_VERIFICACAO: tuple[str, ...] = ("icmp", "tcp", "http", "cftv", "uscdiag")
 ADAPTADORES_DE_CFTV: tuple[str, ...] = ("intelbras", "hikvision", "unifi")
 # ADR 0037 do NOC: um de cada por equipamento.
 TIPOS_DE_CREDENCIAL: tuple[str, ...] = (
@@ -412,11 +413,12 @@ def normalizar_parametros(tipo: str, parametros: Any) -> dict[str, Any]:
         "tcp": {"porta"},
         "http": {"esquema", "porta", "caminho", "statusEsperado", "verificarCertificado"},
         "cftv": {"adaptador", "esquema", "porta"},
+        "uscdiag": set(),
     }[tipo]
     extras = sorted(set(parametros) - permitidos)
     if extras:
         raise ValueError(f"parametros de {tipo} não aceita {', '.join(extras)}.")
-    if tipo == "icmp":
+    if tipo in ("icmp", "uscdiag"):
         return {}
     if tipo == "tcp":
         if "porta" not in parametros:
@@ -521,6 +523,11 @@ def _verificacoes(
                 raise ForaDeForma("verificação cftv só em equipamento gravador.", indice=i, verificacao=j)
             if any(s["tipo"] == "cftv" for s in saida):
                 raise ForaDeForma("uma verificação cftv por equipamento.", indice=i, verificacao=j)
+        if tipo == "uscdiag":
+            if item.get("tipo") != "servidor":
+                raise ForaDeForma("verificação uscdiag só em equipamento servidor.", indice=i, verificacao=j)
+            if any(s["tipo"] == "uscdiag" for s in saida):
+                raise ForaDeForma("uma verificação uscdiag por equipamento.", indice=i, verificacao=j)
         modulo = modulo_da_verificacao(tipo, parametros)
         antes = dele.get(vid) if vid else None
         mesma_medida = antes is not None and antes["tipo"] == tipo and antes["parametros"] == parametros

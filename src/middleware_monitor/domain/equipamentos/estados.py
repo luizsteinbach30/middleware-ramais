@@ -69,11 +69,20 @@ def registrar(
 
 
 def estado_do_equipamento(verificacoes: Iterable[VerificacaoDeEquipamento]) -> str:
-    """Derivado das verificações que rodam: as ``pausada`` não contam."""
+    """Derivado das verificações que rodam: as ``pausada`` não contam.
+
+    A ``uscdiag`` (CONTRATO §16.4) **nunca** é principal: ela degrada, mas quem diz
+    que o servidor caiu é o ping. Sem outra verificação, ela sozinha dá ``no_ar`` ou
+    ``degradado`` — nunca ``fora``."""
     todas = [v for v in verificacoes if v.estado != PAUSADA]
     if not todas:
         return DESCONHECIDO
-    principais = [v for v in todas if v.tipo == "icmp"] or todas
+    medidas = [v for v in todas if v.tipo != "uscdiag"]
+    if not medidas:
+        if any(v.estado == FALHA for v in todas):
+            return DEGRADADO
+        return NO_AR if all(v.estado == OK for v in todas) else DESCONHECIDO
+    principais = [v for v in medidas if v.tipo == "icmp"] or medidas
     if any(v.estado == OK for v in principais):
         return DEGRADADO if any(v.estado == FALHA for v in todas) else NO_AR
     if all(v.estado == FALHA for v in principais):
@@ -109,6 +118,11 @@ def causa(tipo_evento: str, mudaram: list[VerificacaoDeEquipamento]) -> Verifica
 def detalhe(tipo_evento: str, vf: VerificacaoDeEquipamento | None, tentativas: int) -> str | None:
     if vf is None:
         return None
+    if vf.tipo == "uscdiag":
+        # Não é sonda: não há "tentativas" nem latência (CONTRATO §16.4).
+        if tipo_evento in (CAIU, DEGRADOU):
+            return f"uscdiag: {vf.ultimo_erro or 'falha'}"
+        return "uscdiag: resumo em dia, sem gatilho aberto"
     if tipo_evento in (CAIU, DEGRADOU):
         return (
             f"{vf.tipo}: sem sucesso em {tentativas} tentativas seguidas — {vf.ultimo_erro or 'sem resposta'}"

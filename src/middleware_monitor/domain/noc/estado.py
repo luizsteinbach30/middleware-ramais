@@ -55,10 +55,15 @@ KEY_CURSOR_COLETA = f"{_PREFIX}cursor_coleta"
 KEY_CURSOR_CONEXOES = f"{_PREFIX}cursor_conexoes_mqtt"
 KEY_CURSOR_AMOSTRAS_EQUIPAMENTO = f"{_PREFIX}cursor_amostras_equipamento"
 KEY_CURSOR_EVENTOS_EQUIPAMENTO = f"{_PREFIX}cursor_eventos_equipamento"
+# Saúde do USCall pelo uscdiag (AGENTE-NOC item 29): ``amostrasDeSaude`` por cursor.
+KEY_CURSOR_AMOSTRAS_SAUDE = f"{_PREFIX}cursor_amostras_saude"
 # O retrato dos equipamentos só viaja quando muda (ADR 0026): o hash do último
 # entregue com 202, e quando. Apagados no enrolamento — o primeiro lote leva tudo.
 KEY_EQUIPAMENTOS_SHA = f"{_PREFIX}equipamentos_sha256"
 KEY_EQUIPAMENTOS_EM = f"{_PREFIX}equipamentos_enviado_em"
+# ``fontesUscdiag[]`` só viaja quando muda, como ``equipamentos`` (ADR 0026).
+KEY_FONTES_USCDIAG_SHA = f"{_PREFIX}fontes_uscdiag_sha256"
+KEY_FONTES_USCDIAG_EM = f"{_PREFIX}fontes_uscdiag_enviado_em"
 KEY_TELEMETRIA_EM = f"{_PREFIX}telemetria_enviada_em"
 KEY_TELEMETRIA_DETALHE = f"{_PREFIX}telemetria_detalhe"
 CURSORES = {
@@ -69,6 +74,7 @@ CURSORES = {
     "conexoes": KEY_CURSOR_CONEXOES,
     "amostrasEquipamento": KEY_CURSOR_AMOSTRAS_EQUIPAMENTO,
     "eventosEquipamento": KEY_CURSOR_EVENTOS_EQUIPAMENTO,
+    "amostrasSaude": KEY_CURSOR_AMOSTRAS_SAUDE,
 }
 
 TODAS_AS_CHAVES: frozenset[str] = frozenset(
@@ -95,8 +101,11 @@ TODAS_AS_CHAVES: frozenset[str] = frozenset(
         KEY_CURSOR_CONEXOES,
         KEY_CURSOR_AMOSTRAS_EQUIPAMENTO,
         KEY_CURSOR_EVENTOS_EQUIPAMENTO,
+        KEY_CURSOR_AMOSTRAS_SAUDE,
         KEY_EQUIPAMENTOS_SHA,
         KEY_EQUIPAMENTOS_EM,
+        KEY_FONTES_USCDIAG_SHA,
+        KEY_FONTES_USCDIAG_EM,
         KEY_TELEMETRIA_EM,
         KEY_TELEMETRIA_DETALHE,
     }
@@ -238,6 +247,12 @@ def retrato_de_equipamentos_entregue(db: DBSession) -> tuple[str | None, datetim
     """O hash do último retrato de equipamentos que o NOC aceitou, e quando."""
     r = {k: v.value for k, v in _linhas(db).items()}
     return r.get(KEY_EQUIPAMENTOS_SHA) or None, _data(r.get(KEY_EQUIPAMENTOS_EM))
+
+
+def retrato_de_fontes_uscdiag_entregue(db: DBSession) -> tuple[str | None, datetime | None]:
+    """O hash do último ``fontesUscdiag`` que o NOC aceitou, e quando."""
+    r = {k: v.value for k, v in _linhas(db).items()}
+    return r.get(KEY_FONTES_USCDIAG_SHA) or None, _data(r.get(KEY_FONTES_USCDIAG_EM))
 
 
 def gravar(db: DBSession, valores: dict[str, str | None], *, user_id: int | None = None) -> None:

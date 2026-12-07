@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}URL do uscdiag — Middleware Monitor{% endblock %}
+{% block body %}
+{# Página curta para quem abriu a URL do uscdiag no navegador. Não diz se o código
+   vale (não é oráculo de código): só explica onde ela vai. #}
+<div class="min-h-screen grid place-items-center bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 px-4">
+  <div class="w-full max-w-xl bg-gray-800 ring-1 ring-gray-700 rounded-xl p-6 space-y-4 text-sm text-gray-300">
+    <h1 class="text-lg font-semibold text-gray-100">Esta URL é para o uscdiag, não para o navegador</h1>
+    <p>Ela liga o <strong>uscdiag</strong> do servidor USCall a este middleware. Cole a URL inteira no servidor:</p>
+    <ol class="list-decimal pl-5 space-y-2">
+      <li>No arquivo <code class="font-mono text-xs bg-gray-900 px-1.5 py-0.5 rounded">/etc/uscdiag.conf</code>, no campo
+        <code class="font-mono text-xs bg-gray-900 px-1.5 py-0.5 rounded">MIDDLEWARE_URL</code>:
+        <pre class="mt-2 font-mono text-xs bg-gray-900 ring-1 ring-gray-700 rounded-lg p-3 overflow-x-auto">MIDDLEWARE_URL="{{ url }}"</pre>
+      </li>
+      <li>Reinicie o serviço: <code class="font-mono text-xs bg-gray-900 px-1.5 py-0.5 rounded">systemctl restart uscdiag</code></li>
+      <li>Na tela do equipamento, neste middleware, a verificação passa de "aguardando enrolamento" para "ligado em &lt;servidor&gt;".</li>
+    </ol>
+    <p class="text-xs text-gray-500">O código{% if codigo %} <span class="font-mono">{{ codigo }}</span>{% endif %} vale uma vez só, por 7 dias. Se não funcionar, gere outra URL na tela do equipamento.</p>
+  </div>
+</div>
+{% endblock %}
