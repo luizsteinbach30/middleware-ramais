@@ -969,6 +969,20 @@ dois ramais aparecem).
     chamada" — o NOC diz "cliente sem MQTT, anexar o relatório". Com `true` e lista vazia, a hora a hora do
     coletor (`mensagensPorHora[]`, item 12) diz se ele estava ouvindo no período.
 
+### 29 — Saúde do servidor USCall: receber o uscdiag e mandar no lote
+
+`api/uscdiag.py` (novo) · `domain/noc/telemetria.py` · `domain/noc/equipamentos` · **NOC: equipamento servidor,
+verificação `uscdiag`** · 🟡 **proposta (07/12)**, linha paralela, ADR 0012 · contrato: NOC §16
+
+| O quê | Como |
+|---|---|
+| Receber | `POST /api/uscdiag/v1/resumo`, Bearer = chave da fonte; `202`/`400`/`401`/`409`/`413` (§16.2) |
+| Vincular | primeiro contato pelo IP = `host` do equipamento com verificação `uscdiag`; depois pela chave (§16.3) |
+| Estado | gatilho aberto ou 5 min calado = `falha` → equipamento `degradado`; nunca `fora` (§16.4) |
+| Lote | `amostrasDeSaude` por cursor; eventos `uscdiag.*` em `eventosDeEquipamento`; `fontesUscdiag[]` quando muda (§16.5) |
+| Manifesto | módulo `{ nome: "uscall.saude", versao: 1, homologado: false }` |
+| Poda | 48 h do entregue, na poda das 00:30 |
+
 ## Resumo por fase
 
 | Fase | O que este repositório entrega |
