@@ -971,17 +971,34 @@ dois ramais aparecem).
 
 ### 29 — Saúde do servidor USCall: receber o uscdiag e mandar no lote
 
-`api/uscdiag.py` (novo) · `domain/noc/telemetria.py` · `domain/noc/equipamentos` · **NOC: equipamento servidor,
-verificação `uscdiag`** · 🟡 **proposta (07/12)**, linha paralela, ADR 0012 · contrato: NOC §16
+`api/uscdiag.py` · `domain/equipamentos/uscdiag.py` · migration `0020_uscdiag` · **NOC: equipamento servidor,
+verificação `uscdiag`** · 🟢 **feito no local (07/12)**, branch `feat/uscdiag-saude`, linha paralela, sem push · ADR 0012 ·
+contrato: NOC §16
 
-| O quê | Como |
+| O quê | Como ficou |
 |---|---|
-| Enrolar | botão "Gerar URL do uscdiag" no equipamento → `http://<ip>:<porta>/uscdiag/<código 8>`; `POST /api/uscdiag/v1/enrolar` troca o código (um uso, 7 dias) pela chave da fonte (§16.3) |
-| Receber | `POST /api/uscdiag/v1/resumo`, Bearer = chave da fonte; `202`/`400`/`401`/`413` (§16.2) |
-| Estado | gatilho aberto ou 5 min calado = `falha` → equipamento `degradado`; nunca `fora` (§16.4) |
-| Lote | `amostrasDeSaude` por cursor; eventos `uscdiag.*` em `eventosDeEquipamento`; `fontesUscdiag[]` quando muda (§16.5) |
-| Manifesto | módulo `{ nome: "uscall.saude", versao: 1, homologado: false }` |
-| Poda | 48 h do entregue, na poda das 00:30 |
+| Cadastro | `definir_equipamentos` aceita `{ tipo: "uscdiag", parametros: {} }` só em equipamento `servidor`, no máximo uma (`lista._verificacoes`) |
+| Manifesto | módulo `{ nome: "uscall.saude", versao: 1, homologado: false }`, **desligado por padrão** (como os de CFTV: ligar é escolha) |
+| Enrolar | botão "Gerar URL do uscdiag" na tela do equipamento → `http://<ip>:<porta>/uscdiag/XXXX-XXXX` (Crockford, 8, um uso, 7 dias; gerar outro apaga o anterior); `POST /api/uscdiag/v1/enrolar` → `201`/`404`/`429` (5 por minuto por IP)/`400` (forma)/`413`. Só o hash do código e da chave fica guardado. Re-enrolar a verificação substitui a fonte; o MESMO pedido repetido (201 perdido) dá 201 de novo |
+| Receber | `POST /api/uscdiag/v1/resumo`, Bearer = chave da fonte: `202`/`400 {erro, campo}` sem guardar/`401`/`413`/`429` (1 resumo a cada 10 s por fonte, salvo com evento). **Só evento** (`amostras: 0`, `m: {}`) guarda só os eventos e não conta na taxa. O mesmo minuto reenviado não duplica (único em `fonte, minuto`); eventos idempotentes por `(fonte, id)` |
+| Estado | não é sondada: `uscdiag.avaliar` — gatilho aberto = `falha` com o gatilho em `ultimoErro`; 5 min sem resumo = `falha` `uscdiag_calado`; resumo nos últimos 3 min e sem gatilho = `ok`; entre 3 e 5 min mantém. Muda na primeira falha. Nunca `fora` (`estados.estado_do_equipamento`); `ultimoValor` = CPU máxima do último minuto (%), também na falha. O recebimento avalia na hora (`avaliar_uscdiag_agora`); o job de equipamentos pega o calado |
+| Lote | `amostrasDeSaude` por cursor (`amostrasSaude`, até 2.000, `minuto` com `Z`, `m` como veio); eventos `uscdiag.<tipo>` em `eventosDeEquipamento` com o `detalhe` como veio e a chave nova `uscdiag` = o evento inteiro como veio; `fontesUscdiag[]` só quando muda (o `vistoEm` não conta; de segurança a cada 15 min) |
+| Poda | na das 00:30: resumo entregue há 48 h; o não entregue segue a retenção do ping; idempotência de eventos 48 h; código usado ou vencido há 1 dia |
+| Módulo desligado | a verificação fica `pausada`; o POST é aceito (202, `pausada: true`), anota o contato e descarta |
+
+**Como testar:** `pytest tests/api/test_uscdiag.py` (41 casos: enrolar, resumo, taxa, idempotência, estado, lote, poda,
+cadastro, manifesto, tela, migration). À mão, com o middleware de teste: ligar o módulo em Sistema → Módulos, cadastrar
+pelo NOC um servidor com a verificação `uscdiag`, gerar a URL na tela do equipamento, e no servidor
+`MIDDLEWARE_URL="<url>"` em `/etc/uscdiag.conf` + `systemctl restart uscdiag`. Sem uscdiag à mão:
+`curl -X POST http://<ip>:8080/api/uscdiag/v1/enrolar -H 'Content-Type: application/json' -d '{"codigo":"XXXXXXXX","fonte":"ud_0123456789abcdef","chave":"<64 hex>","hostname":"APP-01","versao":"1.4.0"}'`
+e depois o resumo do §16.2 com `Authorization: Bearer <a mesma chave>`.
+
+**Visto em 07/12:** a tela, renderizada no Chrome headless (Playwright) contra uma instância isolada na porta 8097 com
+banco próprio: "aguardando enrolamento" → URL gerada (IP padrão = interface da rota padrão) → enrolar e resumo por
+`curl` (201, 202, 400 com campo, 401) → "ligado em APP-01 · 1.4.0", gatilho aberto e CPU 19% na verificação.
+**Não verificado:** o `.run` Linux com este código (a descoberta de interface pelo `ip -4 addr` só roda lá); a prova
+com o uscdiag real do lab (172.21.210.2) — por isso `homologado: false`; o botão Copiar sem HTTPS num navegador real
+(o caminho de reserva é `execCommand('copy')`).
 
 ## Resumo por fase
 
