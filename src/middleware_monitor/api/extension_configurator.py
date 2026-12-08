@@ -118,6 +118,7 @@ def _env_summary(
         "servicos": servicos_mod.servicos_de(env),
         "dvrs": contagem.get("dvr", 0),
         "cameras": contagem.get("camera", 0),
+        "rede": contagem.get("rede", 0),
         "telefones": len(lines),
         "devices_vinculados": devices_vinculados,
         "atualizado_em": iso_utc(env.updated_at),
@@ -796,6 +797,7 @@ def update_servicos(
 def _equipamentos_do_ambiente(db: DBSession, env: ExtensionEnvironment) -> dict[str, Any]:
     return {
         **planilha_cftv.linhas(db, env.id),
+        "rede": planilha_cftv.rede(db, env.id),
         "servicos": servicos_mod.servicos_de(env),
         "adaptadores": planilha_cftv.adaptadores_aceitos(db),
     }
@@ -807,7 +809,7 @@ def environment_equipamentos(
     _user: User = Depends(get_current_user),
     db: DBSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """As abas DVR e Câmeras do ambiente. A senha nunca volta (só ``senhaGuardada``)."""
+    """As abas DVR, Câmeras e Rede do ambiente. A senha nunca volta (só ``senhaGuardada``)."""
     env = repo.get_environment(db, env_id)
     if env is None:
         raise HTTPException(404, "ambiente nao encontrado")

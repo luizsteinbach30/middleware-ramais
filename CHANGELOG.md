@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer.
 
 ## [Não lançado]
 
+## [2.21.0] — 2026-12-08
+
+### Added
+
+- **Serviço "Rede" no ambiente** — pedido do dono no NOC (1.19.0): sem telefone ativo não havia como criar o ambiente
+  de uma topologia. O ambiente pode nascer só com `rede`: não pede modelo de telefone nem planilha de ramais. A aba
+  Rede lista, só para ler, os equipamentos do ambiente que não são DVR nem câmera (switch, roteador, rádio), que o NOC
+  cadastra pela topologia; a lista de ambientes conta quantos são. Desligar `rede` não pausa ping nenhum. O manifesto
+  declara a capacidade `ambientes.rede`, e o NOC só oferece o serviço a quem a declara; `criar_ambiente` aceita
+  `servicos: ["rede"]`.
+
 ## [2.20.0] — 2026-11-05
 
 ### Added

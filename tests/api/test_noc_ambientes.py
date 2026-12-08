@@ -100,6 +100,15 @@ async def test_cria_sem_telefone_sem_modelo(db) -> None:
     assert (r["servicos"], r["modeloTelefone"]) == (["dvr", "camera"], None)
 
 
+async def test_cria_ambiente_de_rede_para_a_topologia(db) -> None:
+    """NOC 1.19.0: o ambiente da topologia nasce só com ``rede`` — sem modelo e sem ramal."""
+    pronta = await _processar(_criar({"nome": "Topologia Matriz", "servicos": ["rede"]}))
+    assert pronta.corpo["ok"] is True, pronta.corpo
+    r = pronta.corpo["resultado"]
+    assert (r["nome"], r["servicos"], r["modeloTelefone"]) == ("Topologia Matriz", ["rede"], None)
+    assert "ambientes.rede" in manifesto.montar(db)["capacidades"]
+
+
 async def test_nome_repetido_e_recusado_sem_diferenca_de_maiuscula(db) -> None:
     env = _ambiente(db)  # "Loja 7"
     pronta = await _processar(_criar({"nome": " LOJA 7 ", "modeloTelefone": "HTEK UC902G"}))

@@ -137,18 +137,39 @@ def linhas(db: DBSession, env_id: str) -> dict[str, list[dict[str, Any]]]:
     return {"dvr": dvr, "camera": camera}
 
 
+def rede(db: DBSession, env_id: str) -> list[dict[str, Any]]:
+    """A aba Rede (serviço ``rede``): os equipamentos do ambiente que não são DVR nem
+    câmera, só para ler — o cadastro vem do NOC (topologia). Sem segredo."""
+    eqs = db.scalars(
+        select(Equipamento)
+        .where(Equipamento.ambiente_id == env_id, Equipamento.tipo.not_in(tuple(ABAS.values())))
+        .order_by(Equipamento.nome, Equipamento.id)
+    ).all()
+    return [
+        {
+            "id": eq.id,
+            "nome": eq.nome,
+            "ip": eq.host,
+            "tipo": eq.tipo,
+            "fabricante": eq.fabricante or "",
+            "modelo": eq.modelo or "",
+            "estado": eq.estado,
+            "estadoDesde": lista._hora(eq.estado_desde),
+        }
+        for eq in eqs
+    ]
+
+
 def contagens(db: DBSession) -> dict[str, dict[str, int]]:
-    """``{ambiente_id: {"dvr": n, "camera": n}}`` — para a lista de ambientes."""
+    """``{ambiente_id: {"dvr": n, "camera": n, "rede": n}}`` — para a lista de ambientes."""
     saida: dict[str, dict[str, int]] = {}
     for amb, tipo in db.execute(
-        select(Equipamento.ambiente_id, Equipamento.tipo).where(
-            Equipamento.ambiente_id.is_not(None), Equipamento.tipo.in_(tuple(ABAS.values()))
-        )
+        select(Equipamento.ambiente_id, Equipamento.tipo).where(Equipamento.ambiente_id.is_not(None))
     ).all():
         if amb is None:
             continue
-        aba = "dvr" if tipo == "gravador" else "camera"
-        conta = saida.setdefault(amb, {"dvr": 0, "camera": 0})
+        aba = "dvr" if tipo == "gravador" else "camera" if tipo == "camera" else "rede"
+        conta = saida.setdefault(amb, {"dvr": 0, "camera": 0, "rede": 0})
         conta[aba] += 1
     return saida
 

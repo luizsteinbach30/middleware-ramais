@@ -58,7 +58,9 @@ def sistema() -> str:
 # ``equipamentos.ambiente``: ``ambientes[].servicos`` no retrato, ``ambiente`` no
 # equipamento e no ``para`` do ``definir_equipamentos``.
 # ``ambientes.gerir`` (2.17.1): os verbos ``criar_ambiente`` e ``apagar_ambiente``.
-CAPACIDADES: tuple[str, ...] = ("equipamentos.ambiente", "ambientes.gerir")
+# ``ambientes.rede`` (2.21.0): o serviço ``rede`` — ambiente sem telefone para a
+# topologia do NOC; o NOC só o oferece a quem declara.
+CAPACIDADES: tuple[str, ...] = ("equipamentos.ambiente", "ambientes.gerir", "ambientes.rede")
 
 
 def _capacidades_do_modelo(modelo: str) -> list[str]:

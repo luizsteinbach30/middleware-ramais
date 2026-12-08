@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, inspect, select, text
 
 from middleware_monitor.core.models import CredencialDeEquipamento, Equipamento, ExtensionEnvironment
 from middleware_monitor.domain.equipamentos import lista, modulos, planilha_cftv
@@ -163,6 +163,44 @@ def test_desligar_telefone_com_ramal_e_recusado(db) -> None:
     assert vazio.modelo_telefone == "Yealink T31G"
 
 
+def test_servico_rede_sem_modelo_e_aba_so_de_leitura(client, db) -> None:
+    """O serviço ``rede`` (NOC 1.19.0): o ambiente de uma topologia sem ramal. Sem modelo, sem
+    planilha; a aba lista o que não é DVR nem câmera, e desligar não pausa nada."""
+    csrf = _authed(client, db)
+    h = {"X-CSRF-Token": csrf}
+    r = client.post(BASE, json={"nome": "Topologia CD", "servicos": ["rede"]}, headers=h)
+    assert r.status_code == 200, r.text
+    env_id = r.json()["id"]
+    assert r.json()["servicos"] == ["rede"] and r.json()["modelo_telefone"] == ""
+    para = [
+        {"id": None, "ref": "sw", "tipo": "switch", "nome": "SW-CORE", "host": "10.0.0.2", "ambiente": env_id,
+         "verificacoes": [{"id": None, "ref": "ping", "tipo": "icmp", "parametros": {}}]},
+        {"id": None, "ref": "ptp", "tipo": "outro", "nome": "Rádio PtP", "host": "10.0.0.3",
+         "ambiente": env_id,
+         "verificacoes": [{"id": None, "ref": "ping2", "tipo": "icmp", "parametros": {}}]},
+    ]
+    validado = lista.validar_para(para, lista.vista(db), aceitos=modulos.aceitos(db), ambientes={env_id})
+    lista.gravar(db, validado, _agora(), aceitos=modulos.aceitos(db))
+    db.commit()
+    r = client.get(f"{BASE}/{env_id}/equipamentos")
+    assert r.status_code == 200, r.text
+    assert [(e["nome"], e["tipo"], e["ip"]) for e in r.json()["rede"]] == [
+        ("Rádio PtP", "outro", "10.0.0.3"),
+        ("SW-CORE", "switch", "10.0.0.2"),
+    ]
+    assert r.json()["dvr"] == [] and r.json()["camera"] == []
+    # A lista de ambientes conta os de rede.
+    resumo = next(e for e in client.get(BASE).json()["environments"] if e["id"] == env_id)
+    assert resumo["rede"] == 2
+    # Trocar rede por câmera não pausa o ping do switch: nenhum tipo depende do serviço rede.
+    env = repo.get_environment(db, env_id)
+    repo.definir_servicos(db, env, ["camera"])
+    db.commit()
+    db.expire_all()
+    estados = [v.estado for eq in db.scalars(select(Equipamento)).all() for v in eq.verificacoes]
+    assert estados == ["desconhecido", "desconhecido"]
+
+
 def _ligar_intelbras(db) -> None:
     modulos.definir(db, {"cftv.intelbras": True}, por="local:teste")
     db.commit()
@@ -298,7 +336,7 @@ def test_manifesto_declara_a_capacidade_e_nao_conta_modelo_vazio(db) -> None:
     repo.create_environment(db, nome="CD", modelo_telefone="", servicos=["dvr"])
     db.commit()
     corpo = manifesto.montar(db)
-    assert corpo["capacidades"] == ["equipamentos.ambiente", "ambientes.gerir"]
+    assert corpo["capacidades"] == ["equipamentos.ambiente", "ambientes.gerir", "ambientes.rede"]
     assert [m["modelo"] for m in corpo["modelos"]] == ["HTEK UC902G"]
 
 

@@ -1,4 +1,5 @@
-// Serviços do ambiente (Telefone, DVR, Câmeras) e as abas DVR/Câmeras — NOC 1.4.0.
+// Serviços do ambiente (Telefone, DVR, Câmeras, Rede) e as abas DVR/Câmeras/Rede — NOC 1.4.0/1.19.0.
+// A aba Rede só lista: o cadastro dos equipamentos de rede é do NOC (topologia).
 //
 // A aba Telefones é a planilha de sempre (extension_configurator_detail.js). Este
 // módulo só liga/desliga os serviços, troca as abas e cuida das planilhas de DVR e
@@ -13,7 +14,9 @@ const BASE = `/api/extension-configurator/environments/${encodeURIComponent(envI
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
-const ROTULO = { telefone: 'Telefones', dvr: 'DVR', camera: 'Câmeras' };
+const ROTULO = { telefone: 'Telefones', dvr: 'DVR', camera: 'Câmeras', rede: 'Rede' };
+// Abas com planilha de CFTV (as outras: telefone tem a dele, rede só lista).
+const E_CFTV = (aba) => aba === 'dvr' || aba === 'camera';
 const ESTADO = { no_ar: '● no ar', fora: '● fora', degradado: '● degradado', pausada: '‖ pausada', desconhecido: '○ aguardando' };
 // O rótulo da célula volta à chave para pintar a célula (a planilha só guarda o texto).
 const ESTADO_DO_ROTULO = Object.fromEntries(Object.entries(ESTADO).map(([k, v]) => [v, k]));
@@ -70,6 +73,7 @@ const estado = {
   telefones: 0,
   adaptadores: [],
   dados: { dvr: [], camera: [] },  // linhas como objetos, inclusive as não salvas
+  rede: [],  // a aba Rede: só leitura
   aba: null,
   sujo: false,
   vista: null,  // câmeras: 'lista' (ler, agrupada por DVR) ou 'planilha' (editar)
@@ -122,7 +126,7 @@ function linhaVazia(aba, l) {
 }
 
 function lerPlanilha() {
-  if (!sheet || !estado.aba || estado.aba === 'telefone') return;
+  if (!sheet || !E_CFTV(estado.aba)) return;
   const cols = COLUNAS[estado.aba];
   const antigas = new Map(estado.dados[estado.aba].filter((l) => l.id).map((l) => [l.id, l]));
   estado.dados[estado.aba] = sheet.getData().map((row) => {
@@ -339,7 +343,7 @@ function renderServicos() {
   for (const t of $$('#ec-abas [data-aba]')) {
     t.classList.toggle('hidden', !estado.servicos.includes(t.dataset.aba));
   }
-  const conta = { telefone: estado.telefones, dvr: estado.dados.dvr.filter((l) => l.id).length, camera: estado.dados.camera.filter((l) => l.id).length };
+  const conta = { telefone: estado.telefones, dvr: estado.dados.dvr.filter((l) => l.id).length, camera: estado.dados.camera.filter((l) => l.id).length, rede: estado.rede.length };
   for (const s of $$('#ec-abas [data-conta]')) s.textContent = conta[s.dataset.conta] ?? '';
   const sub = $('#ec-subtitle');
   if (sub && !estado.servicos.includes('telefone')) {
@@ -349,12 +353,14 @@ function renderServicos() {
 
 function abrirAba(aba) {
   if (!estado.servicos.includes(aba)) aba = estado.servicos[0];
-  if (estado.aba && estado.aba !== 'telefone') lerPlanilha();
+  if (E_CFTV(estado.aba)) lerPlanilha();
   estado.aba = aba;
   for (const t of $$('#ec-abas [data-aba]')) t.setAttribute('aria-selected', String(t.dataset.aba === aba));
   $('#ec-aba-telefone').classList.toggle('hidden', aba !== 'telefone');
-  $('#ec-aba-cftv').classList.toggle('hidden', aba === 'telefone');
-  if (aba !== 'telefone') {
+  $('#ec-aba-cftv').classList.toggle('hidden', !E_CFTV(aba));
+  $('#ec-aba-rede').classList.toggle('hidden', aba !== 'rede');
+  if (aba === 'rede') renderRede();
+  if (E_CFTV(aba)) {
     $('#ec-cftv-rotulo').textContent = ROTULO[aba];
     const aviso = $('#ec-cftv-aviso');
     const semAdaptador = aba === 'dvr' && estado.adaptadores.length === 0;
@@ -369,6 +375,29 @@ function abrirAba(aba) {
     aplicarVista();
   }
   if (location.hash.slice(1) !== aba) history.replaceState(null, '', `#${aba}`);
+}
+
+const ROTULO_DO_TIPO = {
+  switch: 'Switch', roteador: 'Roteador', firewall: 'Firewall', ponto_de_acesso: 'Ponto de acesso', link: 'Link',
+  nobreak: 'Nobreak', servidor: 'Servidor', hipervisor: 'Hipervisor', controle_de_acesso: 'Controle de acesso',
+  impressora: 'Impressora', outro: 'Outro',
+};
+
+function renderRede() {
+  const alvo = $('#ec-rede-lista');
+  if (!estado.rede.length) {
+    alvo.innerHTML = '<p class="text-gray-500 text-xs">Nenhum equipamento de rede neste ambiente ainda. No NOC, associe a topologia a este ambiente.</p>';
+    return;
+  }
+  alvo.innerHTML = `<table class="w-full text-left text-xs"><thead class="text-gray-400"><tr>
+      <th class="py-1.5 pr-3 font-medium">Nome</th><th class="py-1.5 pr-3 font-medium">IP</th><th class="py-1.5 pr-3 font-medium">Tipo</th>
+      <th class="py-1.5 pr-3 font-medium">Modelo</th><th class="py-1.5 font-medium">Estado</th></tr></thead><tbody>${
+    estado.rede.map((e) => `<tr class="border-t border-gray-800">
+      <td class="py-1.5 pr-3 text-gray-100">${esc(e.nome)}</td><td class="py-1.5 pr-3 font-mono text-gray-300">${esc(e.ip || '—')}</td>
+      <td class="py-1.5 pr-3 text-gray-300">${esc(ROTULO_DO_TIPO[e.tipo] || e.tipo)}</td>
+      <td class="py-1.5 pr-3 text-gray-300">${esc([e.fabricante, e.modelo].filter(Boolean).join(' ') || '—')}</td>
+      <td class="py-1.5">${badgeDoEstado(e.estado)}</td></tr>`).join('')
+  }</tbody></table>`;
 }
 
 async function carregar() {
@@ -389,6 +418,7 @@ function aplicarEquipamentos(eqs) {
     (ordemDoDvr.get(a.dvr) ?? dvr.length) - (ordemDoDvr.get(b.dvr) ?? dvr.length) || porCanal(a, b)
   ));
   estado.dados = { dvr, camera };
+  estado.rede = eqs.rede || [];
   marcarSujo(false);
   renderServicos();
 }
@@ -410,7 +440,7 @@ async function alternarServico(servico, botao) {
   const ligado = estado.servicos.includes(servico);
   const novos = ligado ? estado.servicos.filter((s) => s !== servico) : [...estado.servicos, servico];
   if (novos.length === 0) { toast.warn('O ambiente precisa de pelo menos um serviço.'); return; }
-  if (ligado && servico !== 'telefone' && estado.dados[servico].some((l) => l.id)
+  if (ligado && E_CFTV(servico) && estado.dados[servico].some((l) => l.id)
       && !confirm(`Desligar ${ROTULO[servico]}? Os equipamentos ficam guardados e as verificações pausam até religar.`)) return;
   const body = { servicos: novos };
   if (!ligado && servico === 'telefone' && !estado.modelo) {
