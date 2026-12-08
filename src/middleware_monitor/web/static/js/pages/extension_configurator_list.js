@@ -66,6 +66,7 @@ function envCard(e) {
   if (temTelefone) partes.push(`📞 ${esc(e.modelo_telefone)} · ${ramaisLabel}`);
   if (servicos.includes('dvr')) partes.push(`📼 ${e.dvrs || 0} DVR`);
   if (servicos.includes('camera')) partes.push(`📷 ${e.cameras || 0} ${(e.cameras || 0) === 1 ? 'câmera' : 'câmeras'}`);
+  if (servicos.includes('rede')) partes.push(`🌐 ${e.rede || 0} de rede`);
   const resumo = partes.join(' · ');
   const isSel = selectedEnvs.has(e.id);
   // Realce do card selecionado: borda azul + fundo levemente azul + leve elevação.

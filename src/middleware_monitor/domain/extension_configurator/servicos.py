@@ -1,4 +1,4 @@
-"""Os serviços de um ambiente: telefone, DVR e câmera (NOC 1.4.0, CONTRATO §13.11).
+"""Os serviços de um ambiente: telefone, DVR, câmera e rede (NOC 1.4.0/1.19.0, CONTRATO §13.11).
 
 O ambiente era "um modelo de telefone com ramais". Agora ele diz quais serviços
 estão ligados, e cada serviço só aparece (na tela, no retrato, no manifesto)
@@ -11,6 +11,10 @@ quando ligado:
 - **dvr** / **camera** — os gravadores e as câmeras do ambiente
   (``equipamentos.ambiente_id``). Desligar não apaga nada: esconde a aba e pausa
   as verificações (``lista.aplicar_modulos``). Religar retoma.
+- **rede** — os equipamentos de rede do ambiente (switch, roteador, rádio…), que
+  o NOC cadastra pela topologia. Não pede modelo de telefone nem planilha: é o
+  ambiente de uma topologia que ainda não tem ramal. A aba só lista (o cadastro é
+  do NOC) e desligar não pausa nada — nenhum tipo de equipamento depende dele.
 
 Ambiente sem nenhum serviço é recusado: não há o que mostrar nele.
 """
@@ -20,7 +24,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-SERVICOS: tuple[str, ...] = ("telefone", "dvr", "camera")
+SERVICOS: tuple[str, ...] = ("telefone", "dvr", "camera", "rede")
 PADRAO: tuple[str, ...] = ("telefone",)
 
 

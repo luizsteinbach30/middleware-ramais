@@ -429,13 +429,21 @@
       <button type="button" class="ec-chip" data-servico="telefone" aria-pressed="false">Telefone</button>
       <button type="button" class="ec-chip" data-servico="dvr" aria-pressed="false">DVR</button>
       <button type="button" class="ec-chip" data-servico="camera" aria-pressed="false">Câmeras</button>
+      <button type="button" class="ec-chip" data-servico="rede" aria-pressed="false" title="Equipamentos de rede da topologia do NOC">Rede</button>
     </div>
   </div>
   <nav id="ec-abas" class="flex items-end gap-1 -mb-px" role="tablist">
     <button type="button" role="tab" class="ec-tab hidden" data-aba="telefone" aria-selected="false">Telefones<span class="ec-tab-count" data-conta="telefone"></span></button>
     <button type="button" role="tab" class="ec-tab hidden" data-aba="dvr" aria-selected="false">DVR<span class="ec-tab-count" data-conta="dvr"></span></button>
     <button type="button" role="tab" class="ec-tab hidden" data-aba="camera" aria-selected="false">Câmeras<span class="ec-tab-count" data-conta="camera"></span></button>
+    <button type="button" role="tab" class="ec-tab hidden" data-aba="rede" aria-selected="false">Rede<span class="ec-tab-count" data-conta="rede"></span></button>
   </nav>
+</div>
+
+<!-- Aba Rede: só leitura. Switch, roteador, rádio… chegam do NOC (topologia); o ping é o de sempre. -->
+<div id="ec-aba-rede" class="hidden px-6 py-4">
+  <p class="text-xs text-gray-400 mb-3">Os equipamentos de rede deste ambiente são cadastrados no NOC, pela topologia. Aqui eles só aparecem; o ping continua em <a href="/equipamentos" class="underline hover:text-gray-200">Equipamentos</a>.</p>
+  <div id="ec-rede-lista" class="text-sm"></div>
 </div>
 
 <!-- Modal: escolher o modelo ao ligar o telefone num ambiente que não tinha -->
